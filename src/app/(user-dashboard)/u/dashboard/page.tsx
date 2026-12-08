@@ -18,6 +18,7 @@ import {
 import { Input } from "@/src/components/ui/input";
 import { DashboardHeader } from "@/src/components/dashboard-header";
 import { Avatar, AvatarFallback, AvatarImage } from "@/src/components/ui/avatar";
+import { apiFetch, AuthUser } from "@/src/lib/api";
 
 interface Task {
   id: number;
@@ -119,12 +120,18 @@ export default function DashboardPage() {
   useEffect(() => {
     const fetchUserData = async () => {
       try {
-        setTimeout(() => {
-          const name = "Alex Johnson";
-          setUserName(name);
-          setUserInitials(name.split(' ').map(n => n[0]).join(''));
-          setUserImage("");
-        }, 500);
+        const me = await apiFetch<AuthUser>("/auth/me");
+        const fullName = `${me.first_name} ${me.last_name || ""}`.trim() || me.email;
+        setUserName(fullName);
+        setUserInitials(
+          fullName
+            .split(/\s+/)
+            .map((n) => n[0])
+            .join("")
+            .toUpperCase()
+            .slice(0, 2),
+        );
+        setUserImage(me.avatar_url || "");
       } catch (error) {
         console.error("Failed to fetch user data:", error);
       }

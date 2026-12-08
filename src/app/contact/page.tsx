@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
+import { apiFetch } from "@/src/lib/api";
 import Navbar from "@/src/app/(Landing-Page)/NavBar";
 import Footer from "@/src/components/Footer";
 import { 
@@ -14,11 +16,57 @@ import { Button } from "@/src/components/ui/button";
 export default function ContactPage() {
   const [submitted, setSubmitted] = useState(false);
   const [activeFaq, setActiveFaq] = useState<number | null>(null);
+  const [purpose, setPurpose] = useState("");
+  const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [policyModal, setPolicyModal] = useState<"privacy" | "terms" | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSubmitted(true);
-    setTimeout(() => setSubmitted(false), 5000); // Reset after 5s
+    const form = e.currentTarget;
+    const inputs = form.querySelectorAll("input, select, textarea");
+    const values = Array.from(inputs).map((el: any) => el.value || "");
+    try {
+      await apiFetch("/contact", {
+        method: "POST",
+        body: JSON.stringify({
+          name: values[0] || "Contact User",
+          email: values[1] || "contact@talentlens.ai",
+          company: values[2] || "",
+          phone: values[3] || "",
+          company_size: values[4] || "",
+          job_role: values[5] || "",
+          purpose: purpose || values[6] || "",
+          message: values[7] || "Consultation request",
+          kind: "contact",
+        }),
+      });
+      setSubmitted(true);
+      toast.success("Message sent and saved! Our team will get back to you shortly.");
+      setTimeout(() => setSubmitted(false), 5000);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to send message");
+    }
+  };
+
+  const scrollToForm = (presetPurpose: string) => {
+    setSubmitted(false);
+    setPurpose(presetPurpose);
+    document.getElementById("contact-form")?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const handleNewsletterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newsletterEmail.trim()) return;
+    try {
+      await apiFetch("/newsletter", {
+        method: "POST",
+        body: JSON.stringify({ email: newsletterEmail.trim() }),
+      });
+      toast.success(`Subscribed ${newsletterEmail} to TalentLens AI updates!`);
+      setNewsletterEmail("");
+    } catch (err: any) {
+      toast.error(err.message || "Subscription failed");
+    }
   };
 
   const faqs = [
@@ -97,7 +145,7 @@ export default function ContactPage() {
         </section>
 
         {/* CONTACT FORM & INFO SECTION */}
-        <section className="max-w-7xl mx-auto px-6 mb-24">
+        <section id="contact-form" className="max-w-7xl mx-auto px-6 mb-24">
           <div className="grid lg:grid-cols-5 gap-12">
             
             {/* Form (Left - 3 columns) */}
@@ -157,7 +205,12 @@ export default function ContactPage() {
 
                     <div className="space-y-2">
                       <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Purpose of Contact</label>
-                      <select required className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow">
+                      <select
+                        required
+                        value={purpose}
+                        onChange={(e) => setPurpose(e.target.value)}
+                        className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow"
+                      >
                         <option value="">Select a topic...</option>
                         <option>Product Demo</option>
                         <option>Sales Inquiry</option>
@@ -188,7 +241,10 @@ export default function ContactPage() {
                     <div className="flex items-start gap-3 pt-2">
                       <input required type="checkbox" id="terms" className="mt-1 rounded text-blue-600 focus:ring-blue-500 border-slate-300" />
                       <label htmlFor="terms" className="text-sm text-slate-500 dark:text-slate-400">
-                        I agree to the <a href="#" className="text-blue-600 hover:underline">Privacy Policy</a> and <a href="#" className="text-blue-600 hover:underline">Terms of Service</a>.
+                        I agree to the{" "}
+                        <button type="button" onClick={() => setPolicyModal("privacy")} className="text-blue-600 hover:underline">Privacy Policy</button>
+                        {" "}and{" "}
+                        <button type="button" onClick={() => setPolicyModal("terms")} className="text-blue-600 hover:underline">Terms of Service</button>.
                       </label>
                     </div>
 
@@ -276,7 +332,11 @@ export default function ContactPage() {
               <p className="text-blue-100 text-lg mb-8 max-w-sm">
                 Experience TalentLens AI in action with a personalized walkthrough from our product specialists.
               </p>
-              <Button size="lg" className="bg-white text-blue-700 hover:bg-slate-50 rounded-full px-8 font-bold shadow-lg shadow-black/10 self-start">
+              <Button
+                size="lg"
+                onClick={() => scrollToForm("Product Demo")}
+                className="bg-white text-blue-700 hover:bg-slate-50 rounded-full px-8 font-bold shadow-lg shadow-black/10 self-start"
+              >
                 Schedule Demo
               </Button>
             </div>
@@ -284,7 +344,7 @@ export default function ContactPage() {
         </section>
 
         {/* FAQ SECTION */}
-        <section className="max-w-3xl mx-auto px-6 mb-24">
+        <section id="faq" className="max-w-3xl mx-auto px-6 mb-24">
           <div className="text-center mb-12">
             <h2 className="text-3xl font-bold mb-4">Frequently Asked Questions</h2>
             <p className="text-slate-600 dark:text-slate-400">Everything you need to know about working with us.</p>
@@ -326,14 +386,20 @@ export default function ContactPage() {
               <p className="text-slate-600 dark:text-slate-400 mb-6">Follow us on social media for the latest AI recruitment trends.</p>
               <div className="flex flex-wrap gap-4">
                 {[
-                  { name: "GitHub", icon: <Github className="w-5 h-5" /> },
-                  { name: "LinkedIn", icon: <Linkedin className="w-5 h-5" /> },
-                  { name: "Twitter/X", icon: <Twitter className="w-5 h-5" /> },
-                  { name: "Discord", icon: <MessageSquare className="w-5 h-5" /> },
+                  { name: "GitHub", icon: <Github className="w-5 h-5" />, url: "https://github.com" },
+                  { name: "LinkedIn", icon: <Linkedin className="w-5 h-5" />, url: "https://linkedin.com" },
+                  { name: "Twitter/X", icon: <Twitter className="w-5 h-5" />, url: "https://x.com" },
+                  { name: "Discord", icon: <MessageSquare className="w-5 h-5" />, url: "https://discord.com" },
                 ].map(social => (
-                  <button key={social.name} className="flex items-center gap-2 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-blue-500 hover:text-blue-600 transition-colors text-sm font-medium">
+                  <a
+                    key={social.name}
+                    href={social.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-blue-500 hover:text-blue-600 transition-colors text-sm font-medium"
+                  >
                     {social.icon} {social.name}
-                  </button>
+                  </a>
                 ))}
               </div>
             </div>
@@ -341,10 +407,12 @@ export default function ContactPage() {
             <div className="border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 pt-8 md:pt-0 md:pl-12">
               <h3 className="text-2xl font-bold mb-4">Stay Updated</h3>
               <p className="text-slate-600 dark:text-slate-400 mb-6">Receive product updates, AI hiring insights, and feature releases.</p>
-              <form className="flex flex-col sm:flex-row gap-3" onSubmit={(e) => e.preventDefault()}>
+              <form className="flex flex-col sm:flex-row gap-3" onSubmit={handleNewsletterSubmit}>
                 <input 
                   type="email" 
                   required
+                  value={newsletterEmail}
+                  onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Email Address" 
                   className="flex-1 px-4 py-3 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
@@ -361,14 +429,39 @@ export default function ContactPage() {
         <section className="text-center">
           <h2 className="text-3xl md:text-5xl font-bold mb-8">Let's Build Smarter Hiring Together</h2>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
-            <Button size="lg" className="bg-blue-600 hover:bg-blue-700 text-white rounded-full h-14 px-8 text-lg font-bold shadow-lg shadow-blue-500/25">
+            <Button
+              size="lg"
+              onClick={() => scrollToForm("Product Demo")}
+              className="bg-blue-600 hover:bg-blue-700 text-white rounded-full h-14 px-8 text-lg font-bold shadow-lg shadow-blue-500/25"
+            >
               Book Demo
             </Button>
-            <Button size="lg" variant="outline" className="rounded-full h-14 px-8 text-lg border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => scrollToForm("Sales Inquiry")}
+              className="rounded-full h-14 px-8 text-lg border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
               Contact Sales
             </Button>
           </div>
         </section>
+
+        {policyModal && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setPolicyModal(null)}>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800" onClick={(e) => e.stopPropagation()}>
+              <h3 className="text-xl font-bold mb-2">
+                {policyModal === "privacy" ? "Privacy Policy" : "Terms of Service"}
+              </h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+                {policyModal === "privacy"
+                  ? "TalentLens AI processes contact and resume information solely to deliver recruitment workflows and never sells candidate data."
+                  : "By using TalentLens AI, you agree to use the platform solely for lawful recruitment and candidate evaluation purposes."}
+              </p>
+              <Button onClick={() => setPolicyModal(null)} className="w-full">Close</Button>
+            </div>
+          </div>
+        )}
 
       </main>
 

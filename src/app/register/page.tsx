@@ -1,17 +1,18 @@
 "use client";
+
 import React, { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import Cookies from "js-cookie";
-import { BrainCircuit, Mail, Lock, ArrowRight, Loader2, User } from "lucide-react";
-import axios from "axios";
-import { toast } from "react-hot-toast";
+import { BrainCircuit, Mail, Lock, ArrowRight, Loader2, User, Briefcase } from "lucide-react";
+import { toast } from "sonner";
+import { apiFetch, setAuthSession, AuthUser } from "@/src/lib/api";
 
 function RegisterContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const roleParam = searchParams.get("role") || "employee";
-  
+  const initialRole = searchParams.get("role") === "employer" ? "employer" : "employee";
+
+  const [role, setRole] = useState<"employee" | "employer">(initialRole);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -23,18 +24,22 @@ function RegisterContent() {
     setLoading(true);
 
     try {
-      const res = await axios.post("http://localhost:8000/auth/register", {
-        email,
-        password,
-        first_name: firstName,
-        last_name: lastName,
-        role: roleParam,
+      const res = await apiFetch<{ access_token: string; user: AuthUser }>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          email,
+          password,
+          first_name: firstName,
+          last_name: lastName,
+          role,
+        }),
       });
 
-      toast.success("Registration successful! Please log in.");
-      router.push("/login");
+      setAuthSession(res.access_token, res.user);
+      toast.success("Account created! Redirecting to setup...");
+      router.push(role === "employer" ? "/employer-onboarding" : "/upload-resume");
     } catch (error: any) {
-      toast.error(error.response?.data?.detail || "Registration failed");
+      toast.error(error.message || "Registration failed");
     } finally {
       setLoading(false);
     }
@@ -54,7 +59,32 @@ function RegisterContent() {
 
         <div className="w-full max-w-md bg-white dark:bg-slate-900 p-8 rounded-3xl shadow-2xl border border-slate-100 dark:border-slate-800">
           <h2 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Create an Account</h2>
-          <p className="text-slate-500 mb-8">Join TalentLens AI as an {roleParam}.</p>
+          <p className="text-slate-500 mb-6">Join TalentLens AI as a candidate or HR recruiter.</p>
+
+          <div className="grid grid-cols-2 gap-3 mb-6">
+            <button
+              type="button"
+              onClick={() => setRole("employee")}
+              className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-semibold transition ${
+                role === "employee"
+                  ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                  : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+              }`}
+            >
+              <User className="w-4 h-4" /> Candidate
+            </button>
+            <button
+              type="button"
+              onClick={() => setRole("employer")}
+              className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-semibold transition ${
+                role === "employer"
+                  ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                  : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+              }`}
+            >
+              <Briefcase className="w-4 h-4" /> HR / Employer
+            </button>
+          </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="flex gap-4">
@@ -108,10 +138,11 @@ function RegisterContent() {
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                 <input
                   type="password"
+                  minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-blue-500 outline-none transition"
-                  placeholder="••••••••"
+                  placeholder="At least 6 characters"
                   required
                 />
               </div>

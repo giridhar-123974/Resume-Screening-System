@@ -2,16 +2,30 @@
 
 import { motion } from "framer-motion";
 import { Button } from "@/src/components/ui/button";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import Navbar from "../(Landing-Page)/NavBar";
 
 export default function BillingPage() {
+  const router = useRouter();
+  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+
   useEffect(() => {
+    const saved = localStorage.getItem("talentlens_selected_plan");
+    if (saved) setSelectedPlan(saved);
     const script = document.createElement("script");
     script.src = "https://cdn.lordicon.com/lordicon.js";
     script.async = true;
     document.body.appendChild(script);
   }, []);
+
+  const handleChoosePlan = (planTitle: string) => {
+    setSelectedPlan(planTitle);
+    localStorage.setItem("talentlens_selected_plan", planTitle);
+    toast.success(`${planTitle} plan selected! Continue by signing in.`);
+    router.push("/login");
+  };
 
   const plans = [
     {
@@ -86,8 +100,11 @@ export default function BillingPage() {
                     <li key={i}>✅ {feat}</li>
                   ))}
                 </ul>
-                <Button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-md rounded-xl px-6 py-2 transition-all">
-                  Choose Plan
+                <Button
+                  onClick={() => handleChoosePlan(plan.title)}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-md rounded-xl px-6 py-2 transition-all"
+                >
+                  {selectedPlan === plan.title ? "Selected (Continue)" : "Choose Plan"}
                 </Button>
               </motion.div>
             ))}

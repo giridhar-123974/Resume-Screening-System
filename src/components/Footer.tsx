@@ -28,28 +28,28 @@ export default function Footer() {
           <div>
             <h4 className="font-semibold text-foreground mb-6">Product</h4>
             <ul className="space-y-4">
-              <li><Link href="#features" className="text-text-secondary hover:text-primary transition-colors">Features</Link></li>
-              <li><Link href="#integrations" className="text-text-secondary hover:text-primary transition-colors">Integrations</Link></li>
-              <li><Link href="#security" className="text-text-secondary hover:text-primary transition-colors">Security</Link></li>
+              <li><Link href="/#features" className="text-text-secondary hover:text-primary transition-colors">Features</Link></li>
+              <li><Link href="/#solutions" className="text-text-secondary hover:text-primary transition-colors">Solutions</Link></li>
+              <li><Link href="/billing" className="text-text-secondary hover:text-primary transition-colors">Pricing</Link></li>
             </ul>
           </div>
 
           <div>
             <h4 className="font-semibold text-foreground mb-6">Resources</h4>
             <ul className="space-y-4">
-              <li><Link href="#" className="text-text-secondary hover:text-primary transition-colors">Documentation</Link></li>
-              <li><Link href="#" className="text-text-secondary hover:text-primary transition-colors">API</Link></li>
+              <li><Link href="/login" className="text-text-secondary hover:text-primary transition-colors">Get Started</Link></li>
+              <li><Link href="/upload-resume" className="text-text-secondary hover:text-primary transition-colors">Resume Analyzer</Link></li>
             </ul>
           </div>
 
           <div>
             <h4 className="font-semibold text-foreground mb-6">Company</h4>
             <ul className="space-y-4">
-              <li><Link href="#about" className="text-text-secondary hover:text-primary transition-colors">About</Link></li>
-              <li><Link href="#" className="text-text-secondary hover:text-primary transition-colors">Careers</Link></li>
+              <li><Link href="/about" className="text-text-secondary hover:text-primary transition-colors">About</Link></li>
+              <li><Link href="/contact" className="text-text-secondary hover:text-primary transition-colors">Careers</Link></li>
               <li><Link href="/contact" className="text-text-secondary hover:text-primary transition-colors">Contact</Link></li>
-              <li><Link href="#" className="text-text-secondary hover:text-primary transition-colors">Privacy Policy</Link></li>
-              <li><Link href="#" className="text-text-secondary hover:text-primary transition-colors">Terms of Service</Link></li>
+              <li><Link href="/contact#faq" className="text-text-secondary hover:text-primary transition-colors">FAQ</Link></li>
+              <li><Link href="/billing" className="text-text-secondary hover:text-primary transition-colors">Plans</Link></li>
             </ul>
           </div>
 

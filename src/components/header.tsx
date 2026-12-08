@@ -10,6 +10,8 @@ import {
 import { Input } from "@/src/components/ui/input";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { clearAuthSession } from "@/src/lib/api";
 
 
 interface HeaderProps {
@@ -28,6 +30,10 @@ export function Header({
   picture,
 }: HeaderProps) {
   const [darkMode, setDarkMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const pathname = usePathname();
+  const router = useRouter();
+  const isHr = pathname?.startsWith("/h");
 
   useEffect(() => {
     if (darkMode) {
@@ -36,6 +42,26 @@ export function Header({
       document.documentElement.classList.remove("dark");
     }
   }, [darkMode]);
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      if (isHr) {
+        if (q.includes("rank")) router.push("/h/rank");
+        else if (q.includes("sched")) router.push("/h/schedule");
+        else if (q.includes("set")) router.push("/h/settings");
+        else if (q.includes("sup")) router.push("/h/support");
+        else router.push("/h/hire");
+      } else {
+        if (q.includes("rank")) router.push("/u/rank");
+        else if (q.includes("sched")) router.push("/u/schedule");
+        else if (q.includes("res")) router.push("/u/resume");
+        else if (q.includes("set")) router.push("/u/settings");
+        else if (q.includes("sup")) router.push("/u/support");
+        else router.push("/u/dashboard");
+      }
+    }
+  };
 
   return (
     <header
@@ -61,7 +87,10 @@ export function Header({
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-green-500 dark:text-green-300 h-5 w-5" />
           <Input
             type="text"
-            placeholder="Search..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Search pages (e.g. rank, schedule)..."
             className="pl-10 pr-4 py-2 w-full border border-green-200 dark:border-green-700 
               rounded-full focus:ring-2 focus:ring-green-400 
               bg-white dark:bg-[#1a2c24] 
@@ -91,10 +120,11 @@ export function Header({
         </div>
 
         {/* Notifications Button */}
-        <Link href="/notifications">
+        <Link href={isHr ? "/h/schedule" : "/u/notifications"}>
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Notifications"
             className="hover:bg-green-200 dark:hover:bg-green-700 rounded-full transition-all"
           >
             <Bell className="h-6 w-6 text-green-800 dark:text-green-200" />
@@ -123,15 +153,15 @@ export function Header({
             className="bg-white dark:bg-[#1a2c24] shadow-lg rounded-lg w-40 border border-green-200 dark:border-green-800"
           >
             <DropdownMenuItem asChild className="text-green-800 dark:text-green-200 hover:bg-green-100 dark:hover:bg-green-700 cursor-pointer">
-              <Link href="/u/profile" className="w-full">Profile</Link>
+              <Link href={isHr ? "/h/settings" : "/u/profile"} className="w-full">Profile</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild className="text-green-800 dark:text-green-200 hover:bg-green-100 dark:hover:bg-green-700 cursor-pointer">
-              <Link href="/u/settings" className="w-full">Settings</Link>
+              <Link href={isHr ? "/h/settings" : "/u/settings"} className="w-full">Settings</Link>
             </DropdownMenuItem>
             <DropdownMenuItem 
               className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500 dark:hover:text-black cursor-pointer"
               onClick={() => {
-                document.cookie = "user_role=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+                clearAuthSession();
                 window.location.href = "/";
               }}
             >

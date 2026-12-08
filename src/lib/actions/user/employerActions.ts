@@ -1,11 +1,12 @@
 "use server";
 
 import { prisma } from "../../db";
+import { UserRole } from "@prisma/client";
 
 export async function saveEmployerProfile(data: any) {
   try {
     let user = await prisma.user.findFirst({
-      where: { role: "employer" }
+      where: { role: UserRole.RECRUITER }
     });
 
     if (!user) {
@@ -14,33 +15,38 @@ export async function saveEmployerProfile(data: any) {
           email: "employer_mock@example.com",
           firstName: "Mock",
           lastName: "Employer",
-          role: "employer"
+          role: UserRole.RECRUITER
         }
       });
     }
 
-    // Check if employer profile already exists
-    const existingEmployer = await prisma.employer.findUnique({
+    // Check if recruiter profile already exists
+    const existingRecruiter = await prisma.recruiterProfile.findUnique({
       where: { userId: user.id }
     });
 
-    if (!existingEmployer) {
-      await prisma.employer.create({
+    if (!existingRecruiter) {
+      const company = await prisma.company.create({
+        data: {
+          name: data.companyName,
+          website: data.companyUrl,
+          logoUrl: data.companyLogo || "",
+          description: data.description,
+        }
+      });
+
+      await prisma.recruiterProfile.create({
         data: {
           userId: user.id,
-          companyName: data.companyName,
-          companyUrl: data.companyUrl,
-          companyLogo: data.companyLogo || "",
-          post: data.post,
-          description: data.description,
-          rolesInterestedIn: data.rolesInterestedIn
+          companyId: company.id,
+          title: data.post,
         }
       });
     }
 
-    return { success: true };
+    return { success: true, persistedToDb: true };
   } catch (error) {
-    console.error("Failed to save employer profile:", error);
-    return { success: false, error: "Failed to save employer profile" };
+    console.warn("Database unavailable; using local profile persistence:", error);
+    return { success: true, persistedToDb: false };
   }
 }

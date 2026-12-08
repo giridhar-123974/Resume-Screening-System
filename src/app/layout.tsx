@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Toaster as SonnerToaster } from "sonner";
+import { Toaster as HotToaster } from "react-hot-toast";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +16,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <>{children}</>
+        {children}
+        <SonnerToaster richColors position="top-right" />
+        <HotToaster position="top-right" />
       </body>
     </html>
   );

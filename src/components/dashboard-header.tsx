@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { CalendarIcon, BellIcon, SearchIcon } from "lucide-react";
 import { format } from "date-fns";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { cn } from "@/src/lib/utils";
 import { Button } from "@/src/components/ui/button";
 import { Calendar } from "@/src/components/ui/calendar";
+import { Input } from "@/src/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -11,8 +14,19 @@ import {
 } from "@/src/components/ui/popover";
 
 export function DashboardHeader() {
+  const router = useRouter();
   const [date, setDate] = useState<Date | undefined>(); // Temporary date selection
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(); // Confirmed interview date
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [currentTime, setCurrentTime] = useState("");
+
+  useEffect(() => {
+    const updateClock = () => setCurrentTime(format(new Date(), "PP p"));
+    updateClock();
+    const timer = setInterval(updateClock, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <div className="relative">
@@ -36,17 +50,31 @@ export function DashboardHeader() {
               Current Date & Time
             </p>
             <p className="text-base font-semibold text-gray-900 dark:text-gray-200">
-              {format(new Date(), "PP p")}
+              {currentTime || "\u00A0"}
             </p>
           </div>
         </div>
 
         {/* Right Section - Secondary actions with green as accent */}
         <div className="flex items-center gap-3 w-full md:w-auto justify-end">
+          {showSearch && (
+            <Input
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && searchText.trim()) {
+                  router.push("/u/resume");
+                }
+              }}
+              placeholder="Search..."
+              className="w-40 h-9"
+            />
+          )}
           {/* Search Button */}
           <Button
             variant="outline"
             size="icon"
+            onClick={() => setShowSearch((prev) => !prev)}
             className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/70"
           >
             <SearchIcon className="h-4 w-4 text-gray-600 dark:text-gray-400" />
@@ -56,6 +84,7 @@ export function DashboardHeader() {
           <Button
             variant="outline"
             size="icon"
+            onClick={() => router.push("/u/notifications")}
             className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/70 relative"
           >
             <BellIcon className="h-4 w-4 text-gray-600 dark:text-gray-400" />
@@ -95,7 +124,10 @@ export function DashboardHeader() {
               />
               <div className="p-2 border-t border-gray-100 dark:border-gray-800">
                 <Button
-                  onClick={() => setSelectedDate(date)} // Confirm selection
+                  onClick={() => {
+                    setSelectedDate(date);
+                    if (date) toast.success(`Interview date set to ${format(date, "PP")}`);
+                  }} // Confirm selection
                   variant="default"
                   className="w-full h-9 disabled:opacity-50 disabled:cursor-not-allowed bg-green-600 hover:bg-green-700 text-white"
                   disabled={!date}

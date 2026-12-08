@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
 import styled from "styled-components";
 import { useRouter } from "next/navigation";
 import Cookies from "js-cookie";
-import { saveUserToDatabase } from "@/src/lib/actions/user/saveUser";
+import { ensureDemoSession } from "@/src/lib/api";
 
 export default function PostLogin() {
   const router = useRouter();
@@ -14,36 +14,18 @@ export default function PostLogin() {
       const role = Cookies.get("user_role");
 
       if (!role || (role !== "employee" && role !== "employer")) {
-        router.replace("/unauthorized");
+        router.replace("/login");
         return;
       }
 
-      // Mock User instead of Kinde Auth
-      const user = {
-        email: "dev@talentlens.ai",
-        id: "local_dev_user",
-        firstName: "Mock",
-        lastName: "Developer",
-        profileImage: "https://github.com/shadcn.png"
-      };
-
-      // Send to server action to insert user into DB
-      await saveUserToDatabase({ ...user, role });
-
-      const domain = user.email.split("@")[1];
-      const isPersonalEmail = [
-        "gmail.com",
-        "yahoo.com",
-        "hotmail.com",
-        "outlook.com",
-      ].includes(domain);
+      try {
+        await ensureDemoSession(role);
+      } catch (err) {
+        console.error("Failed to initialize backend session:", err);
+      }
 
       if (role === "employer") {
-        if (isPersonalEmail) {
-          router.replace("/unauthorized");
-        } else {
-          router.replace("/employer-onboarding");
-        }
+        router.replace("/employer-onboarding");
       } else {
         router.replace("/upload-resume");
       }

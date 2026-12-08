@@ -1,8 +1,42 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/src/components/ui/card";
 import { Bell, CheckCircle, Info } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
+import { apiFetch } from "@/src/lib/api";
+
+interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  unread: boolean;
+  created_at: string | null;
+}
 
 export default function NotificationsPage() {
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  useEffect(() => {
+    apiFetch<{ notifications: NotificationItem[] }>("/notifications")
+      .then((res) => setNotifications(res.notifications || []))
+      .catch(() => {});
+  }, []);
+
+  const unreadCount = notifications.filter((n) => n.unread).length;
+
+  const markAllRead = async () => {
+    try {
+      await apiFetch("/notifications/mark-read", { method: "POST" });
+      setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+      toast.success("All notifications marked as read.");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update notifications");
+    }
+  };
+
   return (
     <div className="space-y-6 p-6 min-h-screen w-full bg-gradient-to-r from-[#D8F9E6] to-[#ECFEF5] dark:from-[#0f1d1b] dark:to-[#132b27]">
       <div className="flex items-center gap-3 mb-6">
@@ -18,36 +52,47 @@ export default function NotificationsPage() {
             <div>
               <CardTitle className="text-green-800 dark:text-green-100">Recent Alerts</CardTitle>
               <CardDescription className="text-green-600/70 dark:text-green-300/70">
-                You have 2 unread notifications.
+                You have {unreadCount} unread {unreadCount === 1 ? "notification" : "notifications"}.
               </CardDescription>
             </div>
-            <Button variant="outline" size="sm" className="border-green-200 text-green-700 dark:border-green-800 dark:text-green-300">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={unreadCount === 0}
+              onClick={markAllRead}
+              className="border-green-200 text-green-700 dark:border-green-800 dark:text-green-300"
+            >
               Mark all as read
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex gap-4 p-4 rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-800/50 relative">
-              <div className="absolute top-4 right-4 w-2 h-2 bg-green-500 rounded-full"></div>
-              <div className="mt-1">
-                <CheckCircle className="w-5 h-5 text-green-600" />
-              </div>
-              <div>
-                <h4 className="font-semibold text-gray-800 dark:text-gray-200">Resume Parsed Successfully</h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Your uploaded resume was successfully processed by TalentLens AI. View your Rank to see your ATS score.</p>
-                <p className="text-xs text-gray-400 mt-2">2 hours ago</p>
-              </div>
-            </div>
-
-            <div className="flex gap-4 p-4 rounded-xl bg-white dark:bg-[#152321] border border-gray-100 dark:border-gray-800 relative">
-              <div className="mt-1">
-                <Info className="w-5 h-5 text-blue-500" />
-              </div>
-              <div>
-                <h4 className="font-semibold text-gray-800 dark:text-gray-200">Welcome to TalentLens AI!</h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Complete your profile to get matched with top opportunities.</p>
-                <p className="text-xs text-gray-400 mt-2">1 day ago</p>
-              </div>
-            </div>
+            {notifications.length > 0 ? (
+              notifications.map((n) => (
+                <div
+                  key={n.id}
+                  className={`flex gap-4 p-4 rounded-xl border relative ${
+                    n.unread
+                      ? "bg-green-50 dark:bg-green-900/20 border-green-100 dark:border-green-800/50"
+                      : "bg-white dark:bg-[#152321] border-gray-100 dark:border-gray-800"
+                  }`}
+                >
+                  {n.unread && <div className="absolute top-4 right-4 w-2 h-2 bg-green-500 rounded-full"></div>}
+                  <div className="mt-1">
+                    {n.type === "success" ? (
+                      <CheckCircle className="w-5 h-5 text-green-600" />
+                    ) : (
+                      <Info className="w-5 h-5 text-blue-500" />
+                    )}
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-gray-800 dark:text-gray-200">{n.title}</h4>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{n.message}</p>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-gray-500">No notifications yet.</p>
+            )}
           </CardContent>
         </Card>
       </div>

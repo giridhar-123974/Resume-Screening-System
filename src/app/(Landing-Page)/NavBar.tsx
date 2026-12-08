@@ -23,10 +23,10 @@ export default function Navbar() {
 
   const navLinks = [
     { name: "Home", path: "/" },
-    { name: "Features", path: "#features" },
-    { name: "Solutions", path: "#solutions" },
-    { name: "Resources", path: "#resources" },
-    { name: "About", path: "#about" },
+    { name: "Features", path: "/#features" },
+    { name: "Solutions", path: "/#solutions" },
+    { name: "Pricing", path: "/billing" },
+    { name: "About", path: "/about" },
     { name: "Contact", path: "/contact" },
   ];
 

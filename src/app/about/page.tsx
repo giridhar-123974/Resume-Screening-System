@@ -108,14 +108,11 @@ export default function AboutUs() {
                   onMouseEnter={() => setIsPaused(true)} // Pause on hover
                   onMouseLeave={() => setIsPaused(false)} // Resume on leave
                 >
-                  <div className="w-24 h-24 mx-auto mb-4 rounded-full border-4 border-gray-300 dark:border-gray-600 overflow-hidden">
-                    <Image
-                      src={instructor.image}
-                      alt={instructor.name}
-                      width={96}
-                      height={96}
-                      className="object-cover w-full h-full"
-                    />
+                  <div className="w-24 h-24 mx-auto mb-4 rounded-full border-4 border-emerald-200 dark:border-emerald-700 bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white text-2xl font-bold shadow">
+                    {instructor.name
+                      .split(" ")
+                      .map((part: string) => part[0])
+                      .join("")}
                   </div>
                   <h2 className="text-xl font-semibold dark:text-gray-100">
                     {instructor.name}

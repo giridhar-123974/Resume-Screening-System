@@ -28,16 +28,34 @@ import { Badge } from "@/src/components/ui/badge";
 import { X, Plus, Search, Check } from "lucide-react";
 import { Uploader } from "@/src/components/uploader";
 import { motion, AnimatePresence } from "framer-motion";
-import { saveEmployerProfile } from "@/src/lib/actions/user/employerActions";
+import { apiFetch } from "@/src/lib/api";
+
+const normalizeUrl = (value: string) => {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+};
 
 const formSchema = z.object({
-  companyName: z.string().min(1, "Company name is required"),
-  companyUrl: z.string().url("Please enter a valid URL"),
+  companyName: z.string().trim().min(1, "Company name is required"),
+  companyUrl: z
+    .string()
+    .trim()
+    .min(1, "Company website is required")
+    .refine((val) => {
+      try {
+        new URL(normalizeUrl(val));
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Please enter a valid URL (e.g. https://www.example.com)"),
   companyLogo: z.string().optional(),
-  post: z.string().min(1, "Your job title/position is required"),
+  post: z.string().trim().min(1, "Your job title/position is required"),
   description: z
     .string()
-    .min(50, "Please provide a detailed description (at least 50 characters)"),
+    .trim()
+    .min(10, "Please provide a company description (at least 10 characters)"),
   rolesInterestedIn: z.array(z.string()).min(1, "Please add at least one role"),
 });
 
@@ -68,6 +86,8 @@ export default function EmployerOnboardingPage() {
   const suggestionRef = useRef<HTMLDivElement>(null);
   const [completionPercentage, setCompletionPercentage] = useState(0);
   const [profileComplete, setProfileComplete] = useState(false);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -136,24 +156,23 @@ export default function EmployerOnboardingPage() {
     let validFields = 0;
 
     // Count required fields only
-    if (currentFormValues.companyName?.length > 0) validFields++;
-    if (currentFormValues.post?.length > 0) validFields++;
+    if (currentFormValues.companyName?.trim().length > 0) validFields++;
+    if (currentFormValues.post?.trim().length > 0) validFields++;
     try {
-      new URL(currentFormValues.companyUrl);
-      validFields++;
+      const normalized = normalizeUrl(currentFormValues.companyUrl || "");
+      if (normalized) {
+        new URL(normalized);
+        validFields++;
+      }
     } catch {}
-    if (currentFormValues.description?.length >= 50) validFields++;
+    if (currentFormValues.description?.trim().length >= 10) validFields++;
     if (currentFormValues.rolesInterestedIn?.length > 0) validFields++;
 
     // Calculate percentage based on required fields (5 total fields)
     const percentage = Math.min(100, Math.round((validFields / 5) * 100));
 
-    // Even with all required fields filled (without logo), max out at 80%
-    // This keeps the visual indicator showing some room for improvement
     setCompletionPercentage(percentage);
-
-    // Enable form submission when all required fields are completed (even without logo)
-    setProfileComplete(validFields >= 4);
+    setProfileComplete(validFields === 5);
   }, [form, formValues]);
 
   const addRole = (role: string = newRole.trim()) => {
@@ -162,7 +181,8 @@ export default function EmployerOnboardingPage() {
       toast.error("This role is already added!");
       return;
     }
-    form.setValue("rolesInterestedIn", [...roles, role]);
+    const updatedRoles = [...roles, role];
+    form.setValue("rolesInterestedIn", updatedRoles, { shouldValidate: true });
     setNewRole("");
     setShowSuggestions(false);
     setRecentlyAdded(role);
@@ -173,23 +193,25 @@ export default function EmployerOnboardingPage() {
     form.setValue(
       "rolesInterestedIn",
       roles.filter((role) => role !== roleToRemove),
+      { shouldValidate: true },
     );
     toast.info(`Removed "${roleToRemove}" from your hiring needs`);
   };
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
+    setIsSubmitting(true);
     try {
-      console.log("Form submitted with values:", values);
-      toast.info("Submitting your profile...");
+      const payload = {
+        ...values,
+        companyUrl: normalizeUrl(values.companyUrl),
+      };
 
-      const response = await saveEmployerProfile(values);
-      
-      if (!response.success) {
-        throw new Error(response.error || "Failed to create profile");
-      }
+      await apiFetch("/employer/profile", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
 
-      toast.success("Profile created successfully!");
-      console.log("Redirecting to dashboard...");
+      toast.success("Profile created successfully! Launching your hiring portal...");
       router.push("/h/dashboard");
     } catch (error) {
       console.error("Error submitting form:", error);
@@ -198,7 +220,13 @@ export default function EmployerOnboardingPage() {
           ? error.message
           : "Failed to create profile. Please try again.",
       );
+    } finally {
+      setIsSubmitting(false);
     }
+  };
+
+  const onInvalid = () => {
+    toast.error("Please fill out all required fields before launching.");
   };
 
   // Handle Enter key press to move to the next field
@@ -346,7 +374,7 @@ export default function EmployerOnboardingPage() {
           <CardContent className="pt-6">
             <Form {...form}>
               <form
-                onSubmit={form.handleSubmit(onSubmit)}
+                onSubmit={form.handleSubmit(onSubmit, onInvalid)}
                 className="space-y-6"
               >
                 <FormField
@@ -423,15 +451,17 @@ export default function EmployerOnboardingPage() {
                   name="description"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Company Description *</FormLabel>
+                      <div className="flex items-center justify-between">
+                        <FormLabel>Company Description *</FormLabel>
+                        <span className="text-xs text-muted-foreground">
+                          {(formValues.description || "").trim().length}/10 min chars
+                        </span>
+                      </div>
                       <FormControl>
                         <Textarea
                           placeholder="Tell potential candidates about your company, culture, and what makes it special..."
                           className="min-h-32"
                           {...field}
-                          onKeyPress={(e) =>
-                            handleKeyPress(e, "rolesInterestedIn")
-                          }
                         />
                       </FormControl>
                       <FormMessage />
@@ -458,7 +488,12 @@ export default function EmployerOnboardingPage() {
                               onFocus={() => setShowSuggestions(true)}
                               placeholder="e.g., Frontend Developer"
                               className="pl-8"
-                              onKeyPress={(e) => handleKeyPress(e)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  addRole();
+                                }
+                              }}
                             />
                             <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
                             {isTyping && (
@@ -758,18 +793,11 @@ export default function EmployerOnboardingPage() {
                   <div className="mt-6 text-center">
                     <motion.button
                       type="submit"
-                      onClick={(e) => {
-                        console.log("Submit button clicked");
-                        if (!profileComplete) {
-                          e.preventDefault();
-                          toast.error("Please complete all required fields");
-                        }
-                      }}
-                      disabled={!profileComplete}
+                      disabled={isSubmitting}
                       className={`px-8 py-3 rounded-full font-medium shadow-lg transition-all duration-300 flex items-center gap-2 mx-auto ${
                         profileComplete
                           ? "bg-gradient-to-r from-green-500 via-emerald-500 to-teal-500 text-white shadow-green-500/20 hover:shadow-green-600/30 hover:scale-105"
-                          : "bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500 cursor-not-allowed"
+                          : "bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600"
                       }`}
                       animate={{
                         scale: profileComplete ? [1, 1.05, 1] : 1,
@@ -781,7 +809,7 @@ export default function EmployerOnboardingPage() {
                         },
                       }}
                     >
-                      <span>Launch Your Hiring Portal</span>
+                      <span>{isSubmitting ? "Launching..." : "Launch Your Hiring Portal"}</span>
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
                         className="h-4 w-4"

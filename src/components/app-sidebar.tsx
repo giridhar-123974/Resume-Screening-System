@@ -13,6 +13,7 @@ import {
 import Link from "next/link";
 import Image from "next/image";
 import { useRef } from "react";
+import { clearAuthSession } from "@/src/lib/api";
 
 
 interface SidebarProps {
@@ -84,7 +85,7 @@ export function AppSidebar({
     { href: "/u/support", icon: Headphones, label: "Support", color: "green" },
   ];
 
-  const profilePic = picture && picture.startsWith("http") ? picture : "/avatar.png";
+  const profilePic = picture && picture.startsWith("http") ? picture : "/assets/avatar.png";
 
   return (
     <aside
@@ -135,7 +136,7 @@ export function AppSidebar({
           ))}
           <button 
             onClick={() => {
-              document.cookie = "user_role=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+              clearAuthSession();
               window.location.href = "/";
             }}
             className="w-full flex items-center p-2 rounded-md hover:bg-red-50 dark:hover:bg-red-900/20 transition text-red-500 dark:text-red-400 group mt-6"

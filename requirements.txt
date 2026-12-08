@@ -9,7 +9,6 @@ pandas
 langchain
 langchain-community
 python-dotenv
-google
 google-generativeai
 chromadb
 PyJWT
@@ -20,3 +19,5 @@ sqlalchemy
 psycopg2-binary
 python-jose[cryptography]
 email-validator
+python-multipart
+httpx

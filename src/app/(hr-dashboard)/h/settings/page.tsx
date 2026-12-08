@@ -1,39 +1,116 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
 import { Button } from "@/src/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/src/components/ui/card";
 import { Input } from "@/src/components/ui/input";
 import { Label } from "@/src/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/src/components/ui/avatar";
-import { Edit, Check, X, Key, Shield, User, Globe } from "lucide-react";
+import { Edit, Check, X, Shield, User, Globe } from "lucide-react";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 
+import { apiFetch, AuthUser, clearAuthSession } from "@/src/lib/api";
+
 export default function ProfilePage() {
   const [profile, setProfile] = useState({
-    name: "Harshit Srivastava",
-    email: "harshitsrivastava2004h@outlook.com",
-    phone: "None",
-    dateOfBirth: "12/15/2000",
+    name: "",
+    email: "",
+    phone: "",
+    dateOfBirth: "",
     country: "India",
-    language: "English (United States), English (India)",
-    regionalFormat: "English (India); 31-08-2000; 01:01 AM - 11:59 PM",
-    avatar: "/placeholder.svg",
+    language: "English (United States)",
+    avatar: "/assets/avatar.png",
   });
 
   const [editingField, setEditingField] = useState<string | null>(null);
   const [tempValue, setTempValue] = useState<string>("");
   const [showPasswordFields, setShowPasswordFields] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    apiFetch<AuthUser>("/auth/me")
+      .then((me) => {
+        setProfile({
+          name: `${me.first_name} ${me.last_name || ""}`.trim(),
+          email: me.email,
+          phone: me.phone || "Not set",
+          dateOfBirth: me.date_of_birth || "01/01/2000",
+          country: me.country || "India",
+          language: me.language || "English (United States)",
+          avatar: me.avatar_url || "/assets/avatar.png",
+        });
+      })
+      .catch(() => {});
+  }, []);
 
   const handleEdit = (field: string, value: string) => {
     setEditingField(field);
     setTempValue(value);
   };
 
-  const handleSave = (field: string) => {
-    setProfile({ ...profile, [field]: tempValue });
+  const handleSave = async (field: string) => {
+    const updated = { ...profile, [field]: tempValue };
+    setProfile(updated);
     setEditingField(null);
+
+    const payload: Record<string, string> = {};
+    if (field === "name") {
+      const parts = tempValue.trim().split(/\s+/);
+      payload.first_name = parts[0] || "";
+      payload.last_name = parts.slice(1).join(" ");
+    } else if (field === "phone") payload.phone = tempValue;
+    else if (field === "dateOfBirth") payload.date_of_birth = tempValue;
+    else if (field === "country") payload.country = tempValue;
+    else if (field === "language") payload.language = tempValue;
+
+    try {
+      await apiFetch("/auth/me", { method: "PUT", body: JSON.stringify(payload) });
+      toast.success("Settings saved to database!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update settings");
+    }
+  };
+
+  const handleUpdatePassword = async () => {
+    if (!currentPassword || !newPassword) {
+      toast.error("Please fill in your current and new password.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    try {
+      await apiFetch("/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowPasswordFields(false);
+      toast.success("Password updated successfully!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update password");
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    try {
+      await apiFetch("/auth/me", { method: "DELETE" });
+    } catch {}
+    clearAuthSession();
+    toast.success("Account deleted.");
+    window.location.href = "/";
   };
 
   const handleCancel = () => {
@@ -217,6 +294,8 @@ export default function ProfilePage() {
                     <Label className="text-gray-700 dark:text-gray-300">Current Password</Label>
                     <Input 
                       type="password" 
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
                       placeholder="Enter current password" 
                       className="bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
                     />
@@ -225,6 +304,8 @@ export default function ProfilePage() {
                     <Label className="text-gray-700 dark:text-gray-300">New Password</Label>
                     <Input 
                       type="password" 
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Enter new password" 
                       className="bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
                     />
@@ -233,11 +314,13 @@ export default function ProfilePage() {
                     <Label className="text-gray-700 dark:text-gray-300">Confirm New Password</Label>
                     <Input 
                       type="password" 
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Confirm new password" 
                       className="bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
                     />
                   </div>
-                  <Button className="w-full bg-purple-600 hover:bg-purple-700 text-white">
+                  <Button onClick={handleUpdatePassword} className="w-full bg-purple-600 hover:bg-purple-700 text-white">
                     Update Password
                   </Button>
                 </div>
@@ -245,10 +328,21 @@ export default function ProfilePage() {
             </div>          
 
             <div className="mt-6 flex flex-wrap gap-2">
-              <Button variant="outline" className="border-green-200 dark:border-green-800/40 hover:bg-green-50 dark:hover:bg-green-900/20 text-green-600 dark:text-green-400">
-                <a href="/contact">Help Center</a>
-              </Button>
-              <Button variant="destructive" className="hover:bg-red-700">Delete account</Button>
+              <Link href="/contact">
+                <Button variant="outline" className="border-green-200 dark:border-green-800/40 hover:bg-green-50 dark:hover:bg-green-900/20 text-green-600 dark:text-green-400">
+                  Help Center
+                </Button>
+              </Link>
+              {!confirmDelete ? (
+                <Button variant="destructive" onClick={() => setConfirmDelete(true)} className="hover:bg-red-700">
+                  Delete account
+                </Button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Button variant="destructive" onClick={handleDeleteAccount}>Confirm Delete</Button>
+                  <Button variant="outline" onClick={() => setConfirmDelete(false)}>Cancel</Button>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>

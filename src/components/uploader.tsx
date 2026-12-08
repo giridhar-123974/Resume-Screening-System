@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { UploadCloud, X } from "lucide-react";
-import Image from "next/image";
+import { toast } from "sonner";
 import { cn } from "../lib/utils";
 
 interface UploaderProps {
@@ -24,25 +24,30 @@ export function Uploader({
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    const file = files[0];
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("File must be smaller than 2MB.");
+      e.target.value = "";
+      return;
+    }
+
     setIsUploading(true);
 
     try {
-      // This is a placeholder for actual upload logic
-      // In a real app, you would use something like uploadthing, S3, etc.
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("Failed to read image file"));
+        reader.readAsDataURL(file);
+      });
 
-      // Simulating upload delay
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-
-      // For demo, we're creating a fake URL
-      // In production, replace with actual upload and file URL generation
-      const fakeUrl = `https://example.com/uploads/${Date.now()}-${files[0].name}`;
-
-      onChange([...value, fakeUrl]);
+      onChange([...value, dataUrl]);
+      toast.success("Logo uploaded successfully!");
     } catch (error) {
       console.error("Upload failed:", error);
+      toast.error("Failed to process image file.");
     } finally {
       setIsUploading(false);
-      // Reset file input
       e.target.value = "";
     }
   };
@@ -53,34 +58,37 @@ export function Uploader({
 
   return (
     <div className={cn("w-full", className)}>
-      <div className="mb-4 flex flex-wrap gap-4">
-        {value.map((url) => (
-          <div
-            key={url}
-            className="relative w-24 h-24 rounded-md overflow-hidden border"
-          >
-            <Image
-              src={url}
-              alt="Uploaded file"
-              fill
-              className="object-cover"
-              onError={(e) => {
-                // Show placeholder for invalid images
-                (e.target as HTMLImageElement).src = "/placeholder-image.jpg";
-              }}
-            />
-            <button
-              type="button"
-              className="absolute top-1 right-1 bg-background/80 rounded-full p-1"
-              onClick={() => removeFile(url)}
+      {value.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-4">
+          {value.map((url) => (
+            <div
+              key={url}
+              className="relative w-24 h-24 rounded-md overflow-hidden border bg-white dark:bg-slate-800"
             >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        ))}
-      </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={url}
+                alt="Uploaded file"
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = "/assets/avatar.png";
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Remove uploaded file"
+                className="absolute top-1 right-1 bg-background/90 rounded-full p-1 shadow hover:bg-red-500 hover:text-white transition"
+                onClick={() => removeFile(url)}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <label
+        htmlFor={`uploader-${endpoint}`}
         className={cn(
           "flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 dark:bg-slate-900 dark:border-gray-700 dark:hover:border-gray-500 dark:hover:bg-slate-800",
           isUploading && "opacity-50 pointer-events-none",

@@ -1,26 +1,29 @@
 "use server";
 
 import { prisma as db } from "@/src/lib/db";
+import { JobStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
 export async function createJob(data: {
-  employerId: string;
+  companyId: string;
   title: string;
   description: string;
   requirements: string[];
   location?: string;
-  salaryRange?: string;
+  salaryMin?: number;
+  salaryMax?: number;
 }) {
   try {
     const job = await db.job.create({
       data: {
-        employerId: data.employerId,
+        companyId: data.companyId,
         title: data.title,
         description: data.description,
         requirements: data.requirements,
         location: data.location,
-        salaryRange: data.salaryRange,
-        status: "OPEN",
+        salaryMin: data.salaryMin,
+        salaryMax: data.salaryMax,
+        status: JobStatus.PUBLISHED,
       },
     });
     revalidatePath("/dashboard/jobs");
@@ -31,10 +34,10 @@ export async function createJob(data: {
   }
 }
 
-export async function getJobsByEmployer(employerId: string) {
+export async function getJobsByEmployer(companyId: string) {
   try {
     const jobs = await db.job.findMany({
-      where: { employerId },
+      where: { companyId },
       orderBy: { createdAt: "desc" },
     });
     return { success: true, jobs };

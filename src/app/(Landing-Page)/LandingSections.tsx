@@ -1,16 +1,25 @@
 "use client";
 
-import { motion, useScroll, useTransform } from "framer-motion";
+import { useState } from "react";
+import { motion } from "framer-motion";
 import { 
   FileText, Brain, Search, Shield, 
-  BarChart, Calendar, ChevronRight, CheckCircle2,
-  Briefcase, MessageSquare, ArrowRight, PlayCircle
+  BarChart, ChevronRight, CheckCircle2,
+  MessageSquare, ArrowRight, PlayCircle
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/src/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/src/components/ui/dialog";
 
 export function HeroSection() {
+  const [demoOpen, setDemoOpen] = useState(false);
   return (
     <section className="relative min-h-screen pt-32 pb-20 overflow-hidden bg-background">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-primary/10 via-background to-background dark:from-primary/10 dark:via-background dark:to-background -z-10" />
@@ -56,10 +65,37 @@ export function HeroSection() {
                 Start Free <ArrowRight className="ml-2 w-5 h-5"/>
               </Button>
             </Link>
-            <Button size="lg" variant="outline" className="w-full sm:w-auto rounded-full h-14 px-8 text-lg border-border hover:bg-surface/50 backdrop-blur-md transition-all">
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => setDemoOpen(true)}
+              className="w-full sm:w-auto rounded-full h-14 px-8 text-lg border-border hover:bg-surface/50 backdrop-blur-md transition-all"
+            >
               <PlayCircle className="mr-2 w-5 h-5"/> Watch Demo
             </Button>
           </motion.div>
+
+          <Dialog open={demoOpen} onOpenChange={setDemoOpen}>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>TalentLens AI Platform Walkthrough</DialogTitle>
+                <DialogDescription>
+                  Explore how candidates and HR teams use TalentLens AI in seconds.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3 text-sm text-muted-foreground py-2">
+                <p>1. Choose Candidate or HR mode on the login screen.</p>
+                <p>2. Candidates upload resumes and review ATS score insights.</p>
+                <p>3. HR teams onboard their company, rank applicants, and schedule interviews.</p>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <Button variant="outline" onClick={() => setDemoOpen(false)}>Close</Button>
+                <Link href="/login">
+                  <Button className="bg-primary text-white">Try Live App</Button>
+                </Link>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
         
         <motion.div 
@@ -138,6 +174,7 @@ export function StatisticsSection() {
 }
 
 export function FeaturesSection() {
+  const [selectedFeature, setSelectedFeature] = useState<{ title: string; desc: string } | null>(null);
   const features = [
     {
       icon: <FileText className="w-8 h-8" />,
@@ -207,12 +244,31 @@ export function FeaturesSection() {
               <h3 className="text-xl font-bold text-foreground mb-3">{feature.title}</h3>
               <p className="text-text-secondary mb-6">{feature.desc}</p>
               
-              <button className="flex items-center text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
+              <button
+                type="button"
+                onClick={() => setSelectedFeature({ title: feature.title, desc: feature.desc })}
+                className="flex items-center text-sm font-semibold text-foreground group-hover:text-primary transition-colors"
+              >
                 Read More <ChevronRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition-transform" />
               </button>
             </motion.div>
           ))}
         </div>
+
+        <Dialog open={!!selectedFeature} onOpenChange={(open) => !open && setSelectedFeature(null)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>{selectedFeature?.title}</DialogTitle>
+              <DialogDescription>{selectedFeature?.desc}</DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-3 pt-4">
+              <Button variant="outline" onClick={() => setSelectedFeature(null)}>Close</Button>
+              <Link href="/login">
+                <Button className="bg-primary text-white">Get Started</Button>
+              </Link>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </section>
   );
@@ -253,9 +309,11 @@ export function WorkflowSection() {
               ))}
             </div>
             
-            <Button size="lg" className="bg-primary hover:bg-primary-light text-white rounded-full">
-              See How It Works
-            </Button>
+            <Link href="/login">
+              <Button size="lg" className="bg-primary hover:bg-primary-light text-white rounded-full">
+                See How It Works
+              </Button>
+            </Link>
           </motion.div>
           
           <motion.div 
