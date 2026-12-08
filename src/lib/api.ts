@@ -75,28 +75,11 @@ export async function apiFetch<T = any>(
 }
 
 export async function ensureDemoSession(role: "employer" | "employee"): Promise<AuthUser> {
-  const email = role === "employer" ? "hr.demo@talentlens.ai" : "candidate.demo@talentlens.ai";
-  const password = "DemoPassword123!";
-  try {
-    const loginRes = await apiFetch<{ access_token: string; user: AuthUser }>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    });
-    setAuthSession(loginRes.access_token, loginRes.user);
-    return loginRes.user;
-  } catch {
-    const regRes = await apiFetch<{ access_token: string; user: AuthUser }>("/auth/register", {
-      method: "POST",
-      body: JSON.stringify({
-        email,
-        password,
-        first_name: role === "employer" ? "HR" : "Alex",
-        last_name: role === "employer" ? "Recruiter" : "Candidate",
-        role,
-      }),
-    });
-    setAuthSession(regRes.access_token, regRes.user);
-    return regRes.user;
-  }
+  const data = await apiFetch<{ access_token: string; user: AuthUser }>("/auth/demo", {
+    method: "POST",
+    body: JSON.stringify({ role }),
+  });
+  setAuthSession(data.access_token, data.user);
+  return data.user;
 }
 

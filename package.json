@@ -1,12 +1,14 @@
 {
-  "name": "my-app",
-  "version": "0.1.0",
+  "name": "talentlens-ai",
+  "version": "1.0.0",
+  "description": "AI-powered resume screening, ATS scoring, candidate ranking, and interview scheduling platform.",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

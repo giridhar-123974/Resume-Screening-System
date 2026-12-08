@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { DashboardHeader } from "@/src/components/hr-dashboard-header";
+import { DashboardHeader } from "@/src/components/dashboard-header";
 import {
   BarChart,
   Bar,
@@ -136,7 +136,7 @@ export default function DashboardPage() {
       <div className="absolute top-0 right-0 w-96 h-86 bg-purple-100/30 dark:bg-purple-900/10 rounded-full filter blur-3xl -z-10 transform translate-x-1/3 -translate-y-1/3"></div>
       <div className="absolute bottom-0 left-0 w-96 h-86 bg-purple-100/30 dark:bg-purple-900/10 rounded-full filter blur-3xl -z-10 transform -translate-x-1/3 translate-y-1/3"></div>
 
-      <DashboardHeader />
+      <DashboardHeader variant="hr" />
 
       {/* Live DB Stats Overview */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 md:gap-6 mt-8">

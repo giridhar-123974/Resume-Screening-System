@@ -1,15 +1,19 @@
 import os
+from pathlib import Path
+import sys
 import tempfile
 import unittest
-from pathlib import Path
 import httpx
 
-# Isolate test DB in a temporary file before importing database/mainFastApi
+PYTHON_DIR = Path(__file__).resolve().parents[1]
+if str(PYTHON_DIR) not in sys.path:
+    sys.path.insert(0, str(PYTHON_DIR))
+
 _tmp_dir = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(_tmp_dir.name).as_posix()}/test_talentlens.db"
 
-from mainFastApi import app  # noqa: E402
-from database import engine  # noqa: E402
+from app.core.database import engine  # noqa: E402
+from app.main import app  # noqa: E402
 
 
 def _make_sample_pdf_bytes(text: str) -> bytes:
@@ -49,8 +53,13 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["status"], "ok")
 
-    async def test_02_full_end_to_end_flows(self):
-        # 1. Register HR & Candidate
+    async def test_02_demo_login(self):
+        res = await self.client.post("/auth/demo", json={"role": "employee"})
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertIn("access_token", res.json())
+        self.assertEqual(res.json()["user"]["role"], "employee")
+
+    async def test_03_full_end_to_end_flows(self):
         hr_reg = await self.client.post(
             "/auth/register",
             json={
@@ -62,8 +71,7 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertEqual(hr_reg.status_code, 201, hr_reg.text)
-        hr_token = hr_reg.json()["access_token"]
-        hr_headers = {"Authorization": f"Bearer {hr_token}"}
+        hr_headers = {"Authorization": f"Bearer {hr_reg.json()['access_token']}"}
 
         cand_reg = await self.client.post(
             "/auth/register",
@@ -76,12 +84,11 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertEqual(cand_reg.status_code, 201, cand_reg.text)
-        cand_token = cand_reg.json()["access_token"]
-        cand_headers = {"Authorization": f"Bearer {cand_token}"}
+        cand_headers = {"Authorization": f"Bearer {cand_reg.json()['access_token']}"}
 
-        # 2. Login, /auth/me, profile update, and password change
         login_res = await self.client.post("/auth/login", json={"email": "priya@dev.com", "password": "password123"})
         self.assertEqual(login_res.status_code, 200)
+
         me_res = await self.client.get("/auth/me", headers=cand_headers)
         self.assertEqual(me_res.status_code, 200)
         self.assertEqual(me_res.json()["email"], "priya@dev.com")
@@ -97,7 +104,6 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(pwd_res.status_code, 200)
 
-        # 3. Employer onboarding creates company + published jobs
         emp_res = await self.client.post(
             "/employer/profile",
             json={
@@ -114,7 +120,6 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(jobs_res.status_code, 200)
         self.assertGreaterEqual(len(jobs_res.json()["jobs"]), 2)
 
-        # 4. Upload real PDF resume and verify NLP parsing + ATS score + static download
         pdf_bytes = _make_sample_pdf_bytes(
             "Priya Sharma priya@dev.com Summary Experienced Full Stack Developer "
             "Skills Python React TypeScript FastAPI PostgreSQL Docker Git "
@@ -135,16 +140,13 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
         file_res = await self.client.get(upload_res.json()["url"])
         self.assertEqual(file_res.status_code, 200)
 
-        # 5. Candidate ranking & JD matching
         rank_res = await self.client.post(
             "/rank/match",
             json={"job_description": "Looking for Python FastAPI React Docker engineer"},
         )
         self.assertEqual(rank_res.status_code, 200)
-        self.assertGreaterEqual(len(rank_res.json()["candidates"]), 1)
         self.assertEqual(rank_res.json()["candidates"][0]["candidate_name"], "Priya Sharma")
 
-        # 6. Hire candidate manually & update status
         hire_res = await self.client.post(
             "/candidates",
             json={"name": "Rohan Verma", "hiring_post": "Backend Developer", "skills": "Python, SQL, Docker"},
@@ -152,7 +154,6 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(hire_res.status_code, 201)
 
-        # 7. Schedule interview + test overlap rejection
         int_res = await self.client.post(
             "/interviews",
             json={
@@ -179,7 +180,6 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(overlap_res.status_code, 400)
 
-        # 8. Kanban CRUD
         kb_create = await self.client.post(
             "/kanban",
             json={"board_type": "hr", "column_title": "To Do List", "content": "Review Priya"},
@@ -191,7 +191,6 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(kb_list.json()["tasks"]), 1)
         await self.client.delete(f"/kanban/{task_id}")
 
-        # 9. Notifications & HR/Candidate Stats
         notif_res = await self.client.get("/notifications", headers=cand_headers)
         self.assertGreaterEqual(len(notif_res.json()["notifications"]), 2)
         await self.client.post("/notifications/mark-read", headers=cand_headers)
@@ -204,11 +203,7 @@ class TalentLensBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cand_stats.status_code, 200)
         self.assertTrue(cand_stats.json()["has_resume"])
 
-        # 10. Contact, Newsletter, Support Chat
-        c_res = await self.client.post(
-            "/contact",
-            json={"name": "Test", "email": "test@acme.com", "message": "Hello"},
-        )
+        c_res = await self.client.post("/contact", json={"name": "Test", "email": "test@acme.com", "message": "Hello"})
         self.assertEqual(c_res.status_code, 201)
         n_res = await self.client.post("/newsletter", json={"email": "sub@acme.com"})
         self.assertEqual(n_res.status_code, 201)

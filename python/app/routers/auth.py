@@ -1,17 +1,17 @@
 from datetime import datetime, timedelta
 from typing import Optional
-import os
 import uuid
-import bcrypt
 from fastapi import APIRouter, Depends, HTTPException, status
-from jose import jwt
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
-from database import ActivityLog, Notification, User, get_db
-from dependencies import ALGORITHM, SECRET_KEY, get_current_user
-
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24h for smooth local/live sessions
-REFRESH_TOKEN_EXPIRE_DAYS = 7
+from app.core.config import ENABLE_DEMO_LOGIN, REFRESH_TOKEN_EXPIRE_DAYS
+from app.core.database import ActivityLog, Notification, User, get_db
+from app.core.security import (
+    create_access_token,
+    get_current_user,
+    get_password_hash,
+    verify_password,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -27,6 +27,10 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+
+class DemoLoginRequest(BaseModel):
+    role: str = "employee"
 
 
 class UserProfileUpdate(BaseModel):
@@ -62,7 +66,7 @@ def _normalize_role(role: str) -> str:
     return "employee"
 
 
-def _serialize_user(user: User) -> dict:
+def serialize_user(user: User) -> dict:
     return {
         "id": user.id,
         "email": user.email,
@@ -79,28 +83,18 @@ def _serialize_user(user: User) -> dict:
     }
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    try:
-        return bcrypt.checkpw(
-            plain_password.encode("utf-8")[:72],
-            hashed_password.encode("utf-8"),
-        )
-    except Exception:
-        return False
-
-
-def get_password_hash(password: str) -> str:
-    return bcrypt.hashpw(
-        password.encode("utf-8")[:72],
-        bcrypt.gensalt(),
-    ).decode("utf-8")
-
-
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+def _issue_token_pair(user: User) -> dict:
+    access_token = create_access_token(data={"sub": user.id, "role": user.role})
+    refresh_token = create_access_token(
+        data={"sub": user.id, "type": "refresh"},
+        expires_delta=timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+    )
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "user": serialize_user(user),
+    }
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
@@ -149,20 +143,8 @@ async def register_user(user: UserCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(db_user)
 
-    access_token = create_access_token(data={"sub": db_user.id, "role": db_user.role})
-    refresh_token = create_access_token(
-        data={"sub": db_user.id, "type": "refresh"},
-        expires_delta=timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
-    )
-
-    return {
-        "message": "User registered successfully",
-        "user_id": user_id,
-        "access_token": access_token,
-        "refresh_token": refresh_token,
-        "token_type": "bearer",
-        "user": _serialize_user(db_user),
-    }
+    tokens = _issue_token_pair(db_user)
+    return {"message": "User registered successfully", "user_id": user_id, **tokens}
 
 
 @router.post("/login")
@@ -170,24 +152,49 @@ async def login_user(user: UserLogin, db: Session = Depends(get_db)):
     db_user = db.query(User).filter(User.email == user.email.lower()).first()
     if not db_user or not verify_password(user.password, db_user.password_hash):
         raise HTTPException(status_code=401, detail="Incorrect email or password")
+    return _issue_token_pair(db_user)
 
-    access_token = create_access_token(data={"sub": db_user.id, "role": db_user.role})
-    refresh_token = create_access_token(
-        data={"sub": db_user.id, "type": "refresh"},
-        expires_delta=timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
-    )
 
-    return {
-        "access_token": access_token,
-        "refresh_token": refresh_token,
-        "token_type": "bearer",
-        "user": _serialize_user(db_user),
-    }
+@router.post("/demo")
+async def demo_login(req: DemoLoginRequest, db: Session = Depends(get_db)):
+    """Provision or sign in to an isolated demo account when ENABLE_DEMO_LOGIN is enabled."""
+    if not ENABLE_DEMO_LOGIN:
+        raise HTTPException(status_code=403, detail="Demo login is disabled in this environment")
+
+    normalized_role = _normalize_role(req.role)
+    email = "hr.demo@talentlens.ai" if normalized_role == "employer" else "candidate.demo@talentlens.ai"
+    db_user = db.query(User).filter(User.email == email).first()
+
+    if not db_user:
+        db_user = User(
+            id=str(uuid.uuid4()),
+            email=email,
+            password_hash=get_password_hash(str(uuid.uuid4())),
+            first_name="HR" if normalized_role == "employer" else "Alex",
+            last_name="Recruiter" if normalized_role == "employer" else "Candidate",
+            role=normalized_role,
+            headline="HR Manager" if normalized_role == "employer" else "Full Stack Candidate",
+        )
+        db.add(db_user)
+        db.add(
+            Notification(
+                id=str(uuid.uuid4()),
+                user_email=email,
+                title="Welcome to TalentLens AI Demo!",
+                message="You are exploring with a live database-backed demo session.",
+                type="info",
+                unread=True,
+            )
+        )
+        db.commit()
+        db.refresh(db_user)
+
+    return _issue_token_pair(db_user)
 
 
 @router.get("/me")
 async def read_users_me(current_user: User = Depends(get_current_user)):
-    return _serialize_user(current_user)
+    return serialize_user(current_user)
 
 
 @router.put("/me")
@@ -202,7 +209,7 @@ async def update_users_me(
     current_user.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(current_user)
-    return {"message": "Profile updated", "user": _serialize_user(current_user)}
+    return {"message": "Profile updated", "user": serialize_user(current_user)}
 
 
 @router.post("/change-password")

@@ -1,19 +1,15 @@
 from io import BytesIO
-from pathlib import Path
 import math
-import os
+from pathlib import Path
 import re
+from typing import Dict, List, Optional, Tuple
 import xml.etree.ElementTree as ET
 import zipfile
-from typing import Dict, List, Optional, Tuple
-from dotenv import load_dotenv
 import google.generativeai as genai
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 import requests
-
-load_dotenv()
-api_key = os.getenv("GEMINI_API_KEY")
+from app.core.config import GEMINI_API_KEY, UPLOAD_DIR
 
 KNOWN_SKILLS = [
     "python", "javascript", "typescript", "react", "next.js", "nextjs", "node.js",
@@ -37,42 +33,41 @@ ROLE_TARGET_KEYWORDS: Dict[str, List[str]] = {
     "ui/ux designer": ["figma", "ui/ux", "html", "css", "tailwind"],
 }
 
-prompt = """You are a highly accurate and context-aware resume parser. Given raw resume text, extract and organize key candidate details cleanly."""
-
 
 def extract_raw_text_from_bytes(content: bytes, filename: str) -> str:
+    """Extract plain text from PDF, DOCX, or TXT file bytes."""
     ext = Path(filename).suffix.lower()
     if ext == ".pdf":
         reader = PdfReader(BytesIO(content))
-        pages = [page.extract_text() or "" for page in reader.pages]
-        return "\n".join(pages).strip()
+        return "\n".join(page.extract_text() or "" for page in reader.pages).strip()
     if ext == ".docx":
         with zipfile.ZipFile(BytesIO(content)) as zf:
             xml_bytes = zf.read("word/document.xml")
         root = ET.fromstring(xml_bytes)
-        texts = [elem.text for elem in root.iter() if elem.tag.endswith("}t") and elem.text]
-        return " ".join(texts).strip()
+        return " ".join(elem.text for elem in root.iter() if elem.tag.endswith("}t") and elem.text).strip()
     return content.decode("utf-8", errors="ignore").strip()
 
 
-def extract_raw_text_from_file(file_path: Path) -> str:
-    return extract_raw_text_from_bytes(file_path.read_bytes(), file_path.name)
-
-
-def extract_text_from_pdf_url(url: str) -> str:
-    if url.startswith("/uploads/") or Path(url).exists():
-        local_path = Path(url.lstrip("/")) if url.startswith("/uploads/") else Path(url)
-        full_text = extract_raw_text_from_file(local_path)
+def extract_text_from_url(url: str) -> str:
+    """Fetch a local upload or remote document and optionally enrich extraction with Gemini."""
+    if url.startswith("/uploads/"):
+        local_path = UPLOAD_DIR / Path(url).name
+        full_text = extract_raw_text_from_bytes(local_path.read_bytes(), local_path.name)
+    elif Path(url).exists():
+        local_path = Path(url)
+        full_text = extract_raw_text_from_bytes(local_path.read_bytes(), local_path.name)
     else:
         response = requests.get(url, timeout=15)
         response.raise_for_status()
         full_text = extract_raw_text_from_bytes(response.content, url)
 
-    if api_key and api_key != "dummy_gemini_key":
+    if GEMINI_API_KEY and GEMINI_API_KEY != "dummy_gemini_key":
         try:
-            genai.configure(api_key=api_key)
+            genai.configure(api_key=GEMINI_API_KEY)
             model = genai.GenerativeModel(model_name="gemini-2.0-flash")
-            gemini_resp = model.generate_content(f"{prompt}\n\n\n\n{full_text}")
+            gemini_resp = model.generate_content(
+                f"Extract structured candidate details (Summary, Experience, Education, Skills) from:\n\n{full_text}"
+            )
             if gemini_resp and getattr(gemini_resp, "text", None):
                 return gemini_resp.text
         except Exception as exc:
@@ -99,70 +94,6 @@ def _extract_section(text: str, headers: List[str], stop_headers: List[str]) -> 
     return " ".join(collected).strip()
 
 
-def parse_resume_details(raw_text: str, fallback_name: str = "", target_role: str = "Software Engineer") -> dict:
-    clean_text = re.sub(r"\s+", " ", raw_text).strip()
-    lower_text = clean_text.lower()
-
-    email_match = re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", raw_text)
-    phone_match = re.search(r"(\+?\d[\d\s\-()]{7,16}\d)", raw_text)
-
-    lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
-    inferred_name = fallback_name.strip()
-    if not inferred_name and lines:
-        first_line = re.sub(r"[^A-Za-z .'-]", "", lines[0]).strip()
-        if 2 <= len(first_line.split()) <= 4 and len(first_line) <= 45:
-            inferred_name = first_line
-    if not inferred_name:
-        inferred_name = "Candidate"
-
-    found_skills: List[str] = []
-    for skill in KNOWN_SKILLS:
-        pattern = r"(?<![A-Za-z0-9])" + re.escape(skill) + r"(?![A-Za-z0-9])"
-        if re.search(pattern, lower_text):
-            pretty = skill.upper() if skill in ("sql", "aws", "gcp", "nlp", "rag", "html", "css", "ci/cd", "ui/ux") else skill.title()
-            if pretty not in found_skills:
-                found_skills.append(pretty)
-
-    summary = _extract_section(
-        raw_text,
-        ["summary", "professional summary", "profile", "objective", "about"],
-        ["experience", "work experience", "education", "skills", "projects"],
-    )
-    if not summary:
-        summary = clean_text[:280] + ("..." if len(clean_text) > 280 else "")
-
-    experience = _extract_section(
-        raw_text,
-        ["experience", "work experience", "employment"],
-        ["education", "skills", "projects", "certifications"],
-    )
-    education = _extract_section(
-        raw_text,
-        ["education", "academic", "qualifications"],
-        ["experience", "skills", "projects", "certifications"],
-    )
-
-    ats_score, role_fit, matched, missing = score_resume_against_role(
-        raw_text=raw_text,
-        skills=found_skills,
-        target_role=target_role,
-    )
-
-    return {
-        "candidate_name": inferred_name,
-        "email": email_match.group(0) if email_match else "",
-        "phone": phone_match.group(0).strip() if phone_match else "",
-        "skills": found_skills,
-        "summary": summary,
-        "experience": experience,
-        "education": education,
-        "ats_score": ats_score,
-        "role_fit": role_fit,
-        "matched_keywords": matched,
-        "missing_keywords": missing,
-    }
-
-
 def _cosine_similarity(text_a: str, text_b: str) -> float:
     tokens_a = re.findall(r"[a-z0-9+#.]+", text_a.lower())
     tokens_b = re.findall(r"[a-z0-9+#.]+", text_b.lower())
@@ -177,9 +108,7 @@ def _cosine_similarity(text_a: str, text_b: str) -> float:
     dot = sum(freq_a[k] * freq_b.get(k, 0) for k in freq_a)
     mag_a = math.sqrt(sum(v * v for v in freq_a.values()))
     mag_b = math.sqrt(sum(v * v for v in freq_b.values()))
-    if mag_a == 0 or mag_b == 0:
-        return 0.0
-    return dot / (mag_a * mag_b)
+    return (dot / (mag_a * mag_b)) if (mag_a and mag_b) else 0.0
 
 
 def score_resume_against_role(
@@ -188,6 +117,7 @@ def score_resume_against_role(
     target_role: str = "Software Engineer",
     job_description: Optional[str] = None,
 ) -> Tuple[float, float, List[str], List[str]]:
+    """Compute ATS compatibility score (0-100) and role fit against target skills or a JD."""
     lower_text = raw_text.lower()
     skills_lower = {s.lower() for s in skills}
 
@@ -198,12 +128,14 @@ def score_resume_against_role(
             if re.search(r"(?<![A-Za-z0-9])" + re.escape(k) + r"(?![A-Za-z0-9])", jd_lower)
         ]
         if not target_keywords:
-            words = [w for w in re.findall(r"[a-z]{3,}", jd_lower) if w not in {"the", "and", "for", "with", "you", "are", "our"}]
+            words = [
+                w for w in re.findall(r"[a-z]{3,}", jd_lower)
+                if w not in {"the", "and", "for", "with", "you", "are", "our"}
+            ]
             target_keywords = list(dict.fromkeys(words))[:10]
     else:
-        role_key = (target_role or "").strip().lower()
         target_keywords = ROLE_TARGET_KEYWORDS.get(
-            role_key,
+            (target_role or "").strip().lower(),
             ["python", "javascript", "react", "sql", "git", "docker", "rest", "typescript"],
         )
 
@@ -237,8 +169,77 @@ def score_resume_against_role(
     return ats_score, role_fit, matched, missing
 
 
-def chunk_data(docs, chunk_size=800, chunk_overlap=50):
-    text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=chunk_size, chunk_overlap=chunk_overlap
+def parse_resume_details(
+    raw_text: str,
+    fallback_name: str = "",
+    target_role: str = "Software Engineer",
+) -> dict:
+    """Parse candidate metadata, skills, sections, and ATS scores from raw resume text."""
+    clean_text = re.sub(r"\s+", " ", raw_text).strip()
+    lower_text = clean_text.lower()
+
+    email_match = re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", raw_text)
+    phone_match = re.search(r"(\+?\d[\d\s\-()]{7,16}\d)", raw_text)
+
+    lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    inferred_name = fallback_name.strip()
+    if not inferred_name and lines:
+        first_line = re.sub(r"[^A-Za-z .'-]", "", lines[0]).strip()
+        if 2 <= len(first_line.split()) <= 4 and len(first_line) <= 45:
+            inferred_name = first_line
+    if not inferred_name:
+        inferred_name = "Candidate"
+
+    found_skills: List[str] = []
+    for skill in KNOWN_SKILLS:
+        pattern = r"(?<![A-Za-z0-9])" + re.escape(skill) + r"(?![A-Za-z0-9])"
+        if re.search(pattern, lower_text):
+            pretty = (
+                skill.upper()
+                if skill in ("sql", "aws", "gcp", "nlp", "rag", "html", "css", "ci/cd", "ui/ux")
+                else skill.title()
+            )
+            if pretty not in found_skills:
+                found_skills.append(pretty)
+
+    summary = _extract_section(
+        raw_text,
+        ["summary", "professional summary", "profile", "objective", "about"],
+        ["experience", "work experience", "education", "skills", "projects"],
+    ) or (clean_text[:280] + ("..." if len(clean_text) > 280 else ""))
+
+    experience = _extract_section(
+        raw_text,
+        ["experience", "work experience", "employment"],
+        ["education", "skills", "projects", "certifications"],
     )
+    education = _extract_section(
+        raw_text,
+        ["education", "academic", "qualifications"],
+        ["experience", "skills", "projects", "certifications"],
+    )
+
+    ats_score, role_fit, matched, missing = score_resume_against_role(
+        raw_text=raw_text,
+        skills=found_skills,
+        target_role=target_role,
+    )
+
+    return {
+        "candidate_name": inferred_name,
+        "email": email_match.group(0) if email_match else "",
+        "phone": phone_match.group(0).strip() if phone_match else "",
+        "skills": found_skills,
+        "summary": summary,
+        "experience": experience,
+        "education": education,
+        "ats_score": ats_score,
+        "role_fit": role_fit,
+        "matched_keywords": matched,
+        "missing_keywords": missing,
+    }
+
+
+def chunk_data(docs, chunk_size: int = 800, chunk_overlap: int = 50):
+    text_splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
     return text_splitter.split_documents(docs)
